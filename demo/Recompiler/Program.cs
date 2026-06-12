@@ -10,11 +10,8 @@ namespace Recompiler
         static void Main(string[] args)
         {
             // NOTE: Please download and install Lua 5.1 and link the LuaC binary to ./lua/luac
-            Console.WriteLine("Please enter the path of your project files: ");
-            //string path = Console.ReadLine();
             //string path = @"H:\games\World of Warcraft\_retail_\Interface\AddOns\dubai";
-            string path = @"L:\Projects\LuaBytcodeInterpreter\lua_installer\files\testAddon";
-
+            string path = Compiler.InPath; // change to whatever path for the files u wanna decompile
             if (!Directory.Exists(path))
             {
                 Console.WriteLine("Directory doesn't exist");
@@ -46,7 +43,7 @@ namespace Recompiler
             comp.AddFiles(Buffers, Paths);
             if(!comp.Compile())
             {
-                Console.WriteLine("Compiler error!!");
+                Console.WriteLine("Compiler error!!" );
                 Console.ReadKey();
                 return;
             }

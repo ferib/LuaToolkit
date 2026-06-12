@@ -21,6 +21,7 @@ namespace LuaToolkit.Decompiler
 
         public List<LuaScriptBlock> Blocks;
         private List<int> UsedLocals;
+        private Dictionary<int, int> EndCount = new Dictionary<int, int>(); // gonna actually count how many blocks close at each jmp target
 
         public string Name
         {
@@ -84,6 +85,34 @@ namespace LuaToolkit.Decompiler
             {
                 this.Args.Add(i);
                 this.NameArgs.Add($"var{i}");
+            }
+        }
+
+        private void AddEnd(int address)
+        {
+            if (!EndCount.ContainsKey(address))
+                EndCount[address] = 0;
+
+            EndCount[address]++;
+        }
+
+        public void BuildEnd()
+        {
+            EndCount.Clear();
+
+            foreach (var block in this.Blocks)
+            {
+                var condition = block.GetConditionLine();
+
+                if (block.JumpsTo == -1 || block.JumpsNext == -1 || condition == null || !condition.IsCondition())
+                    continue;
+
+                int target = block.JumpsTo;
+                var thenBlock = this.Blocks.FirstOrDefault(x => x.StartAddress == block.JumpsNext);
+                if (thenBlock != null && thenBlock.JumpsTo != -1 && thenBlock.JumpsNext == -1)
+                    target = thenBlock.JumpsTo;
+
+                AddEnd(target);
             }
         }
 
@@ -152,6 +181,7 @@ namespace LuaToolkit.Decompiler
 
             return null;
         }
+        
 
         // NOTE: Please do NOT touch this unless you 110% know what you are doing!!!
         private void GenerateBlocks(bool overwriteBlocks = false)
@@ -263,6 +293,8 @@ namespace LuaToolkit.Decompiler
                     }
                 }
             }
+
+            BuildEnd();
 
             for (int i = 0; i < this.Blocks.Count; i++)
             {
@@ -388,11 +420,13 @@ namespace LuaToolkit.Decompiler
                 else if (this.Blocks[i].JumpsTo == -1 && this.Blocks[i].JumpsNext != -1 && this.Blocks[i].GetBranchLine() != null
                     && this.Blocks[i].GetBranchLine().Instr.OpCode != LuaOpcode.FORPREP) // also make sure if condifition is set (no forloop)
                 {
-
+                    // IF block endings are emitted by GenerateCleanCode using EndCount.
+#if false
 #if DEBUG
                     this.Blocks[i].Lines[this.Blocks[i].Lines.Count - 1].Postfix += "\r\nend -- ENDIF";
 #else
                     this.Blocks[i].Lines[this.Blocks[i].Lines.Count - 1].Postfix += "\r\nend";
+#endif
 #endif
                 }
 
@@ -633,16 +667,23 @@ namespace LuaToolkit.Decompiler
             string result = "";
             for (int b = 0; b < this.Blocks.Count; b++)
             {
+                if (EndCount.TryGetValue(this.Blocks[b].StartAddress, out int endCount))
+                {
+                    for (int e = 0; e < endCount; e++)
+                        result += "end\r\n";
+                }
+
                 for (int i = 0; i < this.Blocks[b].Lines.Count; i++)
                 {
                     if(this.Blocks[b].Lines[i].Instr.OpCode == LuaOpcode.CLOSURE)
                         if (this.Blocks[b].Lines[i].GetFunctionRef() != null)
-                            result += this.Blocks[b].Lines[i].GetFunctionRef().ScriptFunction.BeautifieCode(); // inline func in parent
+                            result += this.Blocks[b].Lines[i].GetFunctionRef().ScriptFunction.BeautifieCode();
+
                     result += this.Blocks[b].Lines[i].Text;
                 }
 
                 if (b == this.Blocks.Count - 1)
-                    result += "\r\n"; // keep it clean?
+                    result += "\r\n";
             }
             return result;
         }

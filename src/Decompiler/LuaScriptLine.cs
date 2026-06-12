@@ -60,6 +60,15 @@ namespace LuaToolkit.Decompiler
             SetMain();
         }
 
+        private string GetClosureName()
+        {
+            LuaFunction func = GetFunctionRef();
+            if (func == null && Instr.Bx >= 0 && Instr.Bx < Func.Functions.Count)
+                func = Func.Functions[Instr.Bx];
+
+            return func?.ScriptFunction?.Name ?? func?.Name ?? $"{Func.Name}_{Instr.Bx}";
+        }
+
         public void SetMain(LuaInstruction Instr = null)
         {
             if (Instr == null)
@@ -391,10 +400,11 @@ namespace LuaToolkit.Decompiler
                     // crates closutre for function prototype Bx
                     this.Op1 = $"{WriteIndex(Instr.A)}";
                     this.Op2 = " = ";
-                    if(this.Func.Functions[Instr.Bx].ScriptFunction != null)
+                    this.Op3 = GetClosureName(); // better than "IDK_SHIT_WENT_MISSING_BRO" lol
+                    /*if(this.Func.Functions[Instr.Bx].ScriptFunction != null)
                         this.Op3 = this.Func.Functions[Instr.Bx].ScriptFunction.Name;
                     else
-                        this.Op3 = $"IDK_SHIT_WENT_MISSING_BRO"; // TODO fix
+                        this.Op3 = $"IDK_SHIT_WENT_MISSING_BRO"; // TODO fix*/
                     break;
                 case LuaOpcode.VARARG:
                     this.Func.ScriptFunction.HasVarargs = true;

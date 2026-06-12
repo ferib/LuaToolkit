@@ -10,9 +10,9 @@ namespace Recompiler
 {
     public class Compiler
     {
-        public static string LuacPath = "lua/luac5.1";     // NOTE: make sure the LuaC 5.1 binary is installed right there
-        public static string CompiledInPath = "lua/in/";    // stores all the Lua files that got uploaded
-        public static string CompiledOutPath = "lua/out/";  // stores all the Lua files that got compiled
+        public static string LuacPath = Path.Combine(AppContext.BaseDirectory, "lua", "luac5.1.exe");     // had a problem with this??
+        public static string InPath = Path.Combine(AppContext.BaseDirectory, "lua", "in");    
+        public static string OutPath = Path.Combine(AppContext.BaseDirectory, "lua", "out");  
 
         public List<string> FullFileName;
         public List<string> FileName;
@@ -37,7 +37,8 @@ namespace Recompiler
             this.FileName.Add(fileName);
             fileName = this.Owner + "__" + fileName + "__" + DateTime.UtcNow.ToString("yyyy_MM_dd_HH_mm_ss");
             this.FullFileName.Add(fileName);
-            File.WriteAllBytes($"{Directory.GetCurrentDirectory()}/{CompiledInPath}{fileName}", Buffer);
+            Directory.CreateDirectory(InPath);
+            File.WriteAllBytes(Path.Combine(InPath, fileName), Buffer);
             // TODO: hash = hash(Owner:Date:FileName)
         }
 
@@ -46,12 +47,15 @@ namespace Recompiler
             if (!File.Exists(LuacPath))
                 return false;
 
+            Directory.CreateDirectory(OutPath);
+
             Process p = new Process();
-            //p.StartInfo.UseShellExecute = false;
+            p.StartInfo.UseShellExecute = false;
             p.StartInfo.FileName = LuacPath;
-            p.StartInfo.Arguments = $"-o {CompiledOutPath}{this.Owner} ";
+            p.StartInfo.ArgumentList.Add("-o");
+            p.StartInfo.ArgumentList.Add(Path.Combine(OutPath, this.Owner));
             for (int i = 0; i < this.FullFileName.Count; i++)
-                p.StartInfo.Arguments += $"{CompiledInPath}{this.FullFileName[i]} ";
+                p.StartInfo.ArgumentList.Add(Path.Combine(InPath, this.FullFileName[i]));
             p.Start();
             p.WaitForExit(); // timeout this?
 
@@ -63,8 +67,9 @@ namespace Recompiler
 
         public byte[] GetCompiled()
         {
-            if (File.Exists(CompiledOutPath + this.Owner))
-                return File.ReadAllBytes(CompiledOutPath + this.Owner);
+            string compiledPath = Path.Combine(OutPath, this.Owner);
+            if (File.Exists(compiledPath))
+                return File.ReadAllBytes(compiledPath);
 
             return null;
         }
