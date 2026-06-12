@@ -10,7 +10,7 @@ namespace Recompiler
 {
     public class Compiler
     {
-        public static string LuacPath = Path.Combine(AppContext.BaseDirectory, "lua", "luac5.1.exe");     // had a problem with this??
+        public static string LuacPath = Path.Combine(AppContext.BaseDirectory, "lua", "luac5.1");    
         public static string InPath = Path.Combine(AppContext.BaseDirectory, "lua", "in");    
         public static string OutPath = Path.Combine(AppContext.BaseDirectory, "lua", "out");  
 
