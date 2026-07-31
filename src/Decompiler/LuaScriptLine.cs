@@ -92,14 +92,27 @@ namespace LuaToolkit.Decompiler
                     }
                     break;
                 case LuaOpcode.GETUPVAL:
-                    // NOTE: child get local from parent
+                    // NOTE: R(A) = Upvalue[B], luac keeps the upvalue names in debug info,
+                    // so grab that for real names instead of "unk"
                     this.Op1 = WriteIndex(Instr.A);
                     this.Op2 = " = ";
-                    this.Op3 = WriteIndex(Instr.B);
+
+                    if (this.Func.DebugUpvalues.Count > Instr.B)
+                        this.Op3 = this.Func.DebugUpvalues[Instr.B].TrimEnd('\0');
+                    else if (this.Func.Upvalues.Count > Instr.B)
+                        this.Op3 = this.Func.Upvalues[Instr.B].ToString(); // if no debug info
+                    else
+                        this.Op3 = WriteIndex(Instr.B);
+
+                
+                    // NOTE: child get local from parent
+                    // this.Op1 = WriteIndex(Instr.A);
+                    // this.Op2 = " = ";
+                    // this.Op3 = WriteIndex(Instr.B);
 
                     // TODO: figure if an upvalue is a function or not?
-                    if(this.Func.Upvalues.Count > Instr.B)
-                        this.Op3 = this.Func.Upvalues[Instr.B].ToString();
+                    // if(this.Func.Upvalues.Count > Instr.B)
+                    //     this.Op3 = this.Func.Upvalues[Instr.B].ToString();
                     //this.Op3 = this.Func.Upvalues[Instr.B].ToString().Substring(1, this.Func.Upvalues[Instr.B].ToString().Length - 2); // this is legit for prototypes etc
                     break;
                 case LuaOpcode.GETGLOBAL:
@@ -118,10 +131,20 @@ namespace LuaToolkit.Decompiler
                     this.Op3 = $"var{Instr.A}";
                     break;
                 case LuaOpcode.SETUPVAL:
-                    // NOTE: child writes to parent locals
-                    this.Op1 = $"{WriteIndex(Instr.B)}"; // no?
+                    // NOTE: Upvalue[B] = R(A), the name lives in debug info, and
+                    // the value is just whatever reg is in A (a read, so no local)
+                    if (this.Func.DebugUpvalues.Count > Instr.B)
+                        this.Op1 = this.Func.DebugUpvalues[Instr.B].TrimEnd('\0');
+                    else
+                        this.Op1 = $"var{Instr.B}";
+                    
                     this.Op2 = " = ";
-                    this.Op3 = $"{GetConstant(Instr.A)}";
+                    this.Op3 = WriteIndex(Instr.A, false);
+
+                    // NOTE: child writes to parent locals
+                    // this.Op1 = $"{WriteIndex(Instr.B)}"; // no?
+                    // this.Op2 = " = ";
+                    // this.Op3 = $"{GetConstant(Instr.A)}";
                     break;
                 case LuaOpcode.SETTABLE:
                     this.Op1 = $"{WriteIndex(Instr.A)}[{WriteIndex(Instr.B)}]";
@@ -268,31 +291,11 @@ namespace LuaToolkit.Decompiler
                     this.Op2 = $"var{Instr.A}"; // func name only (used lateron)
                     
                     // Function Args
-                    if(Instr.B == 0)
-                    {
-                        // func parms range from A+1 to B (B = top of stack)
-                        this.Op3 = "(";
-                        for (int i = Instr.A; i < Instr.B; i++)
-                        //for (int i = Instr.A; i < Instr.A + Instr.B - 1; ++i)
-                        {
-                            this.Op3 += $"var{i + 1}";
-                            if (i < Instr.A + Instr.B - 2)
-                                this.Op3 += ", ";
-                        }
-                        this.Op3 += ")";
-                    }
-                    else 
-                    {
-                        this.Op3 = "(";
-                        for (int i = Instr.A; i < Instr.A + Instr.B - 1; i++)
-                        //for (int i = Instr.A; i < Instr.A + Instr.B - 1; ++i)
-                        {
-                            this.Op3 += $"var{i + 1}";
-                            if (i < Instr.A + Instr.B - 2)
-                                this.Op3 += ", ";
-                        }
-                        this.Op3 += ")";
-                    }
+
+                    // NOTE: B tells us how many args there are; B >= 1 means B-1 fixed args,
+                    // but B==0 means "everything from A+1 up to the top of the stack" which
+                    // some earlier VARARG/CALL pushed there, so we dig that top up.
+                    this.Op3 = WriteArgs(Instr.A, Instr.B);
                     break;
                 case LuaOpcode.TAILCALL:
                     // TODO: there is something off here?
@@ -300,32 +303,9 @@ namespace LuaToolkit.Decompiler
                     // Function Name
                     this.Op1 = $"return var{Instr.A}"; // func name only (used lateron)
                     //this.Op2 = $"({Instr.A+1}";
-                    // Function Args
-                    if (Instr.B == 0)
-                    {
-                        // func parms range from A+1 to B (B = top of stack)
-                        this.Op3 = $"(";
-                        for (int i = Instr.A; i < Instr.B; i++)
-                        //for (int i = Instr.A; i < Instr.A + Instr.B - 1; ++i)
-                        {
-                            this.Op3 += $"var{i + 1}";
-                            if (i < Instr.A + Instr.B - 2)
-                                this.Op3 += ", ";
-                        }
-                        this.Op3 += ")";
-                    }
-                    else
-                    {
-                        this.Op3 = $"(";
-                        for (int i = Instr.A; i < Instr.A + Instr.B - 1; i++)
-                        //for (int i = Instr.A; i < Instr.A + Instr.B - 1; ++i)
-                        {
-                            this.Op3 += $"var{i + 1}";
-                            if (i < Instr.A + Instr.B - 2)
-                                this.Op3 += ", ";
-                        }
-                        this.Op3 += ")";
-                    }
+                    
+                    // Function Args (same B logic as CALL above)
+                    this.Op3 = WriteArgs(Instr.A, Instr.B);
                     break;
                 case LuaOpcode.RETURN:
                     // this gets overwritten by an 'end' afterwards in case its the last RETURN value of a func
@@ -399,12 +379,19 @@ namespace LuaToolkit.Decompiler
                 case LuaOpcode.VARARG:
                     this.Func.ScriptFunction.HasVarargs = true;
                     this.Op1 = "local ";
-                    for (int i = Instr.A; i < Instr.A+Instr.B-1; i++) 
+                    int varargCount = Instr.B == 0 ? 1 : Instr.B - 1;
+                    for (int i = 0; i < varargCount; i++)
                     {
-                        this.Op2 += $"var{i}";
-                        if (i < Instr.B - 2)
+                        this.Op2 += $"var{Instr.A + i}";
+                        if (i < varargCount - 1)
                             this.Op2 += ", ";
                     }
+                    // for (int i = Instr.A; i < Instr.A+Instr.B-1; i++) 
+                    // {
+                    //     this.Op2 += $"var{i}";
+                    //     if (i < Instr.B - 2) // <-- bug #1: should be A+b-2, not B-2
+                    //         this.Op2 += ", ";
+                    // }
                     this.Op2 += " = ..."; 
                     break;
                 default:
@@ -451,7 +438,7 @@ namespace LuaToolkit.Decompiler
             if (index > 255 && targetFunc.Constants[index - 256] != null)
                 return targetFunc.Constants[index - 256].ToString();
             else
-                return WriteIndex(index);
+                return WriteIndex(index, false);
         }
 
         public void SetFunctionRef(LuaFunction func)
@@ -501,6 +488,46 @@ namespace LuaToolkit.Decompiler
                         return "var" + index;
                 }
             }
+        }
+
+        private string WriteArgs(int funcReg, int b)
+        {
+            int argCount;
+
+            if (b == 0)
+                argCount = FindStackTop(funcReg) - funcReg; // A+1 .. top
+            else
+                argCount = b - 1; // exactly B-1 fixed args
+
+            string result = "(";
+            for (int i = 0; i < argCount; i++)
+            {
+                result += $"var{funcReg + 1 + i}";
+                if (i < argCount - 1)
+                    result += ", ";
+            }
+            result += ")";
+            return result;
+        }
+    
+
+        // NOTE: when B/C == 0 the args reach up to the 'top' of the stack, which a
+        // preceding VARARG (B==0) or CALL (C==0) pushed there. Walk back to find it
+        // and return the register that top sits on
+        private int FindStackTop(int funcReg)
+        {
+            int idx = this.Func.Instructions.IndexOf(this.Instr);
+            for (int i = idx - 1; i >= 0; i--)
+            {
+                LuaInstruction prev = this.Func.Instructions[i];
+                if (prev.A <= funcReg)
+                    continue; // not part of this call's args
+                if (prev.OpCode == LuaOpcode.VARARG && prev.B == 0)
+                    return prev.A; // varargs spill from here to top
+                if (prev.OpCode == LuaOpcode.CALL && prev.C == 0)
+                    return prev.A; // call results spill from here to top
+            }
+            return funcReg; // nothing found, no args
         }
 
         public int ToIndex(int value, out bool isConstant)
